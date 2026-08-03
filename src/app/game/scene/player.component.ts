@@ -9,11 +9,14 @@ import { TRAIL } from '../../core/models';
 import { cx, cz } from './coords';
 import { OutlineRegistryService } from './outline-registry.service';
 import { toonGradient } from './toon';
+import { TaperedTube } from './tube-geo';
 
 /**
  * PlayerComponent — the player avatar: a hooded serpentine form with a flared
  * head + glowing eyes (a head group that turns to face the movement direction)
- * and a tapering chain of body spheres sampled from `player.body`.
+ * and a single continuous tapered-tube body threaded through `player.body`
+ * (previously a chain of separate spheres, which read as a string of beads
+ * rather than one animal).
  *
  * The stealth core is expressed through LIGHT:
  *   • SURGE ('venom') → bright green emissive + a real PointLight (a literal
@@ -62,29 +65,28 @@ import { toonGradient } from './toon';
     <!-- Venom light source -->
     <ngt-point-light #glow [distance]="220" [color]="'#aaff00'" [intensity]="0" />
 
-    <!-- Body trail segments -->
-    @for (seg of segments; track $index) {
-      <ngt-mesh #bodySeg [castShadow]="true">
-        <ngt-sphere-geometry *args="[bodyRadius($index), 10, 10]" />
-        <ngt-mesh-toon-material
-          #bodyMat color="#1f7d5a" [emissive]="'#00ff88'" [emissiveIntensity]="0.6" [gradientMap]="toon" />
-      </ngt-mesh>
-    }
+    <!-- Body: one continuous tapered tube threaded through player.body -->
+    <ngt-mesh #bodyMesh [castShadow]="true">
+      <ngt-primitive *args="[tube.geometry]" attach="geometry" />
+      <ngt-mesh-toon-material
+        #bodyMat color="#1f7d5a" [emissive]="'#00ff88'" [emissiveIntensity]="0.6" [gradientMap]="toon" />
+    </ngt-mesh>
   `,
 })
 export class PlayerComponent {
   private readonly game = inject(GameStateService);
   private readonly outlineReg = inject(OutlineRegistryService);
 
-  readonly segments = Array.from({ length: TRAIL }, (_, i) => i);
-
   private readonly head = viewChild.required<ElementRef<THREE.Group>>('head');
   private readonly headMats = viewChildren<ElementRef<THREE.MeshToonMaterial>>('headMat');
   private readonly glow = viewChild.required<ElementRef<THREE.PointLight>>('glow');
-  private readonly bodySegs = viewChildren<ElementRef<THREE.Mesh>>('bodySeg');
-  private readonly bodyMats = viewChildren<ElementRef<THREE.MeshToonMaterial>>('bodyMat');
+  private readonly bodyMat = viewChild.required<ElementRef<THREE.MeshToonMaterial>>('bodyMat');
 
   readonly toon = toonGradient;
+  readonly tube = new TaperedTube(TRAIL);
+  private readonly bodyPoints = Array.from({ length: TRAIL }, () => new THREE.Vector3());
+  private readonly bodyRadii = Array.from({ length: TRAIL }, (_, i) => this.bodyRadius(i));
+
   bodyRadius(i: number): number { return Math.max(1.8, 6.5 - i * 0.2); }
 
   constructor() {
@@ -114,17 +116,14 @@ export class PlayerComponent {
     glow.intensity = isVenom ? 3.2 : isNectar ? 0 : 0.35;
     glow.color.setHex(isVenom ? 0xaaff00 : 0x00ff88);
 
-    const segs = this.bodySegs();
-    const mats = this.bodyMats();
-    for (let i = 0; i < segs.length; i++) {
+    for (let i = 0; i < TRAIL; i++) {
       const seg = p.body[i] ?? p;
-      const mesh = segs[i].nativeElement;
-      mesh.position.set(cx(seg.x), 6, cz(seg.y));
-      const mat = mats[i]?.nativeElement;
-      if (mat) {
-        mat.emissive.setHex(emissiveHex);
-        mat.emissiveIntensity = emissiveInt * (1 - i / (TRAIL * 1.4));
-      }
+      this.bodyPoints[i].set(cx(seg.x), 6, cz(seg.y));
     }
+    this.tube.update(this.bodyPoints, this.bodyRadii);
+
+    const bodyMat = this.bodyMat().nativeElement;
+    bodyMat.emissive.setHex(emissiveHex);
+    bodyMat.emissiveIntensity = emissiveInt * 0.7;
   }
 }

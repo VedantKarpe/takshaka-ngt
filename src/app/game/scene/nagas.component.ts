@@ -8,11 +8,32 @@ import { GameStateService } from '../../core/game-state.service';
 import { Naga } from '../../core/models';
 import { cx, cz } from './coords';
 import { toonGradient } from './toon';
+import { buildStaticTube } from './tube-geo';
+
+const COIL_POINTS = 26;
+const COIL_TURNS = 2.3;
+
+/** One continuous spiral coil (tail → raised neck), tapering as it winds up. */
+function buildCoil(): THREE.BufferGeometry {
+  const points: THREE.Vector3[] = [];
+  const radii: number[] = [];
+  for (let i = 0; i < COIL_POINTS; i++) {
+    const t = i / (COIL_POINTS - 1);
+    const angle = t * COIL_TURNS * Math.PI * 2;
+    const majorR = THREE.MathUtils.lerp(13, 4.5, t);
+    const y = THREE.MathUtils.lerp(2, 17, t);
+    points.push(new THREE.Vector3(Math.cos(angle) * majorR, y, Math.sin(angle) * majorR));
+    radii.push(THREE.MathUtils.lerp(4.2, 2.4, t));
+  }
+  return buildStaticTube(points, radii, 8);
+}
 
 /**
- * NagasComponent — the captured kin. Each is a glowing blue coil (torus) with
- * its own point light, pulsing on its `ph` phase. On rescue it stops glowing,
- * sinks and hides — the view simply mirrors `naga.rescued`.
+ * NagasComponent — the captured kin. Each is a glowing blue spiral coil
+ * (previously three stacked, disconnected tori — this threads them into one
+ * continuous body) with its own point light, pulsing on its `ph` phase. On
+ * rescue it stops glowing, sinks and hides — the view simply mirrors
+ * `naga.rescued`.
  */
 @Component({
   selector: 'app-nagas',
@@ -23,19 +44,11 @@ import { toonGradient } from './toon';
   template: `
     @for (n of nagaList(); track $index) {
       <ngt-group #grp [position]="[cxv(n.x), 4, czv(n.y)]">
-        <!-- Stacked coils, tapering upward -->
-        <ngt-mesh [position]="[0, 3, 0]" [rotation]="[1.5707963, 0, 0]" [castShadow]="true">
-          <ngt-torus-geometry *args="[13, 4.2, 10, 22]" />
+        <!-- One continuous coil, tapering from tail to neck (shared geometry — identical for every naga) -->
+        <ngt-mesh [castShadow]="true">
+          <ngt-primitive *args="[coilGeo]" attach="geometry" />
           <ngt-mesh-toon-material
             #mat color="#2a5fae" [emissive]="'#4488ff'" [emissiveIntensity]="1.1" [gradientMap]="toon" />
-        </ngt-mesh>
-        <ngt-mesh [position]="[0, 9, 0]" [rotation]="[1.5707963, 0, 0]" [castShadow]="true">
-          <ngt-torus-geometry *args="[9, 3.4, 10, 20]" />
-          <ngt-mesh-toon-material color="#3168b8" [emissive]="'#4488ff'" [emissiveIntensity]="1.0" [gradientMap]="toon" />
-        </ngt-mesh>
-        <ngt-mesh [position]="[0, 14, 0]" [rotation]="[1.5707963, 0, 0]">
-          <ngt-torus-geometry *args="[5.5, 2.8, 8, 16]" />
-          <ngt-mesh-toon-material color="#3168b8" [emissive]="'#66aaff'" [emissiveIntensity]="1.0" [gradientMap]="toon" />
         </ngt-mesh>
         <!-- Raised head + cobra hood -->
         <ngt-mesh [position]="[0, 22, -1]" [scale]="[1.5, 0.42, 1.15]">
@@ -68,6 +81,7 @@ export class NagasComponent {
 
   cxv = cx; czv = cz;
   readonly toon = toonGradient;
+  readonly coilGeo = buildCoil();
 
   constructor() {
     injectBeforeRender(() => this.sync());
