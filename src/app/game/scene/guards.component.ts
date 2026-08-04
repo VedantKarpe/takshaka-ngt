@@ -10,6 +10,20 @@ import { cx, cz } from './coords';
 import { toonGradient } from './toon';
 
 /**
+ * Robe silhouette: a lathed profile (hem flare → waist pinch → chest → neck)
+ * instead of a straight cone frustum, so the cloth reads as a garment rather
+ * than a traffic cone. Identical for every guard — shared, built once.
+ */
+const ROBE_PROFILE = [
+  new THREE.Vector2(9.0, -1),
+  new THREE.Vector2(7.4, 4),
+  new THREE.Vector2(6.0, 10),
+  new THREE.Vector2(6.6, 18),
+  new THREE.Vector2(4.4, 24),
+  new THREE.Vector2(2.5, 29),
+];
+
+/**
  * GuardsComponent — the priests. Count is DYNAMIC (the spawn director adds
  * guards mid-game, including the High Priest boss), so we reconcile a local
  * signal against `sim.state.guards.length` and let `@for` create/destroy the
@@ -29,10 +43,10 @@ import { toonGradient } from './toon';
   template: `
     @for (g of guardList(); track g.id) {
       <ngt-group #grp>
-        <!-- Robe (narrow shoulders → wide hem) -->
-        <ngt-mesh [position]="[0, 14, 0]" [castShadow]="true">
-          <ngt-cylinder-geometry *args="[2.5, 9, 30, 12]" />
-          <ngt-mesh-toon-material #bodyMat color="#8a3b22" [gradientMap]="toon" />
+        <!-- Robe (narrow shoulders → wide hem, lathed for a belled hem) -->
+        <ngt-mesh [castShadow]="true">
+          <ngt-primitive *args="[robeGeo]" attach="geometry" />
+          <ngt-mesh-toon-material #bodyMat color="#8a3b22" [gradientMap]="toon" [side]="2" />
         </ngt-mesh>
         <!-- Shoulders -->
         <ngt-mesh [position]="[0, 28, 0]" [castShadow]="true">
@@ -97,6 +111,7 @@ export class GuardsComponent {
   private readonly bodyMats = viewChildren<ElementRef<THREE.MeshToonMaterial>>('bodyMat');
   private readonly torches = viewChildren<ElementRef<THREE.PointLight>>('torch');
   readonly toon = toonGradient;
+  readonly robeGeo = new THREE.LatheGeometry(ROBE_PROFILE, 14);
 
   constructor() {
     injectBeforeRender(() => this.sync());
