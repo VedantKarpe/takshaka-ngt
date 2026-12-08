@@ -593,7 +593,7 @@ def serpent(name, pts, radii, head_dir, mats, collection=None, hood=True, mouth_
         # gold spectacle mark on the front of the hood, and a jewel
         for sx in (-1, 1):
             sphere(hb, (sx * 0.95 * R, 0.22 * R, 0.5 * R), 0.42 * R, scale=(1, 0.3, 1.25), mat=G)
-            sphere(hb, (sx * 0.95 * R, 0.3 * R, 0.5 * R), 0.18 * R, scale=(1, 0.3, 1.25), mat=E)
+            sphere(hb, (sx * 0.95 * R, 0.3 * R, 0.5 * R), 0.18 * R, scale=(1, 0.3, 1.25), mat=MO)
         sphere(hb, (0, 0.18 * R, -0.6 * R), 0.32 * R, scale=(1.6, 0.3, 0.5), mat=G)
         bmesh.ops.transform(hb, matrix=H, verts=hb.verts)
         me = bpy.data.meshes.new("tmp_hood")
