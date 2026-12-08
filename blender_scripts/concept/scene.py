@@ -150,7 +150,7 @@ def stone_mat(name, base_light, base_dark, lichen=0.55, rough=0.82, relief=False
     return m
 
 
-def simple(name, color, rough=0.6, metal=0.0, emit=None, strength=0.0, sss=0.0, coat=0.0, sheen=0.0):
+def simple(name, color, rough=0.6, metal=0.0, emit=None, strength=0.0, sss=0.0, coat=0.0, sheen=0.0):  # noqa: E501
     m, nb, b = principled(name)
     b.inputs["Base Color"].default_value = (*color, 1)
     b.inputs["Roughness"].default_value = rough
@@ -197,6 +197,46 @@ def foliage_mat(name, dark, light, translucent=0.35):
     return m
 
 
+def human_skin_mat(col=(0.085, 0.045, 0.028)):
+    """Skin with subsurface, blotchy tone variation, pores and a faint sheen of sweat."""
+    m, nb, b = principled("skin_real")
+    tc = nb("ShaderNodeTexCoord")
+    n = nb("ShaderNodeTexNoise", i_Scale=18.0, i_Detail=6.0)
+    nb.link(tc.outputs["Object"], n.inputs["Vector"])
+    r = nb.ramp(n.outputs["Fac"], [(0.3, (col[0] * 0.8, col[1] * 0.75, col[2] * 0.75)), (0.7, (col[0] * 1.2, col[1] * 1.05, col[2] * 1.0))])
+    nb.link(r.outputs[0], b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = 0.42
+    b.inputs["Subsurface Weight"].default_value = 0.3
+    b.inputs["Subsurface Radius"].default_value = (1.0, 0.4, 0.2)
+    b.inputs["Subsurface Scale"].default_value = 0.01
+    b.inputs["Coat Weight"].default_value = 0.1
+    b.inputs["Coat Roughness"].default_value = 0.3
+    pores = nb("ShaderNodeTexNoise", i_Scale=900.0, i_Detail=4.0)
+    nb.link(tc.outputs["Object"], pores.inputs["Vector"])
+    nb.link(nb.bump(pores.outputs["Fac"], 0.15, 0.002), b.inputs["Normal"])
+    return m
+
+
+def lamellar_mat():
+    """Rows of small black-lacquered plates laced with red cord."""
+    m, nb, b = principled("lamellar")
+    tc = nb("ShaderNodeTexCoord")
+    mp = nb("ShaderNodeMapping", i_Rotation=(math.pi / 2, 0, 0))  # bricks run around the body, rows stack in z
+    nb.link(tc.outputs["Object"], mp.inputs[0])
+    br = nb("ShaderNodeTexBrick", i_Scale=12.5, i_Mortar_Size=0.025, i_Bias=0.0, offset=0.5, squash=1.0)
+    br.inputs["Color1"].default_value = (0.018, 0.012, 0.009, 1)
+    br.inputs["Color2"].default_value = (0.03, 0.016, 0.01, 1)
+    br.inputs["Mortar"].default_value = (0.25, 0.015, 0.01, 1)
+    br.inputs["Brick Width"].default_value = 0.5
+    br.inputs["Row Height"].default_value = 0.9
+    nb.link(mp.outputs[0], br.inputs["Vector"])
+    nb.link(br.outputs["Color"], b.inputs["Base Color"])
+    b.inputs["Roughness"].default_value = 0.32
+    b.inputs["Coat Weight"].default_value = 0.5
+    nb.link(nb.bump(br.outputs["Fac"], 0.6, 0.004), b.inputs["Normal"])
+    return m
+
+
 def water_mat():
     m, nb, b = principled("water")
     b.inputs["Base Color"].default_value = (0.006, 0.012, 0.01, 1)
@@ -225,28 +265,28 @@ def ground_mat():
     return m
 
 
-def scale_mat():
+def scale_mat(name="scales", cell=14.0):
     """Takshaka's scales: emerald-black with bronze edges and a lacquered coat."""
-    m, nb, b = principled("scales")
+    m, nb, b = principled(name)
     geo = nb("ShaderNodeNewGeometry")
-    v = nb("ShaderNodeTexVoronoi", feature="F1", i_Scale=14.0, i_Randomness=0.7)
+    v = nb("ShaderNodeTexVoronoi", feature="F1", i_Scale=cell, i_Randomness=0.7)
     nb.link(geo.outputs["Position"], v.inputs["Vector"])
-    ve = nb("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE", i_Scale=14.0, i_Randomness=0.7)
+    ve = nb("ShaderNodeTexVoronoi", feature="DISTANCE_TO_EDGE", i_Scale=cell, i_Randomness=0.7)
     nb.link(geo.outputs["Position"], ve.inputs["Vector"])
-    edge = nb.ramp(ve.outputs["Distance"], [(0.0, (0.006, 0.008, 0.004)), (0.05, (0.035, 0.09, 0.03)), (0.3, (0.018, 0.05, 0.02))])
+    edge = nb.ramp(ve.outputs["Distance"], [(0.0, (0.002, 0.003, 0.002)), (0.04, (0.014, 0.028, 0.012)), (0.3, (0.008, 0.018, 0.009))])
     n = nb("ShaderNodeTexNoise", i_Scale=0.25, i_Detail=3.0)
     nb.link(geo.outputs["Position"], n.inputs["Vector"])
-    band = nb.ramp(n.outputs["Fac"], [(0.45, (1, 1, 1)), (0.6, (2.2, 1.9, 0.9))])
+    band = nb.ramp(n.outputs["Fac"], [(0.45, (1, 1, 1)), (0.62, (3.2, 2.4, 0.9))])
     col = nb.mix(0.6, edge.outputs[0], band.outputs[0], blend="MULTIPLY")
     nb.link(col, b.inputs["Base Color"])
-    b.inputs["Roughness"].default_value = 0.45
+    b.inputs["Roughness"].default_value = 0.3
     b.inputs["Metallic"].default_value = 0.0
-    b.inputs["Specular IOR Level"].default_value = 0.35
-    b.inputs["Coat Weight"].default_value = 0.12
+    b.inputs["Specular IOR Level"].default_value = 0.45
+    b.inputs["Coat Weight"].default_value = 0.35
     b.inputs["Thin Film Thickness"].default_value = 380.0  # a little oil-slick iridescence on the scales
     b.inputs["Thin Film IOR"].default_value = 1.4
     b.inputs["Coat Roughness"].default_value = 0.08
-    nb.link(nb.bump(v.outputs["Distance"], 0.35, 0.05), b.inputs["Normal"])
+    nb.link(nb.bump(ve.outputs["Distance"], 0.25, 0.01), b.inputs["Normal"])
     return m
 
 
@@ -345,15 +385,23 @@ def build_materials():
     MAT["bark"] = stone_mat("bark", (0.11, 0.1, 0.085), (0.05, 0.045, 0.04), lichen=0.7, rough=0.9)
     MAT["root"] = stone_mat("root", (0.2, 0.18, 0.15), (0.11, 0.1, 0.085), lichen=0.65, rough=0.8)
     MAT["scales"] = scale_mat()
+    MAT["scales_fine"] = scale_mat("scales_fine", 42.0)
+    MAT["hair"] = simple("hair", (0.012, 0.009, 0.007), 0.35, coat=0.3)
     MAT["gold"] = simple("gold", (0.85, 0.55, 0.18), 0.22, 1.0)
-    MAT["eye"] = simple("eye", (1.0, 0.6, 0.1), 0.2, emit=(1.0, 0.55, 0.05), strength=30.0)
+    MAT["eye"] = simple("eye", (1.0, 0.6, 0.1), 0.2, emit=(1.0, 0.5, 0.04), strength=6.0)
     MAT["fang"] = simple("fang", (0.75, 0.7, 0.6), 0.3)
     MAT["mouth"] = simple("mouth", (0.05, 0.006, 0.01), 0.4, sss=0.3)
     MAT["skin"] = simple("skin", (0.22, 0.11, 0.06), 0.5, sss=0.2)
+    MAT["skin_real"] = human_skin_mat()
+    MAT["sclera"] = simple("sclera", (0.6, 0.55, 0.5), 0.15)
+    MAT["iris"] = simple("iris", (0.02, 0.01, 0.005), 0.05, coat=1.0)
+    MAT["lacquer"] = simple("lacquer", (0.012, 0.008, 0.006), 0.3, coat=0.5)
+    MAT["lamellar"] = lamellar_mat()
+    MAT["leather"] = simple("leather", (0.06, 0.03, 0.015), 0.6)
     MAT["saffron"] = simple("saffron", (0.55, 0.17, 0.015), 0.9, sheen=0.4)
     MAT["white"] = simple("white_cloth", (0.55, 0.5, 0.42), 0.9, sheen=0.4)
-    MAT["red"] = simple("red_cloth", (0.22, 0.025, 0.02), 0.85, sheen=0.4)
-    MAT["indigo"] = simple("indigo_cloth", (0.02, 0.03, 0.1), 0.85, sheen=0.4)
+    MAT["red"] = simple("red_cloth", (0.1, 0.008, 0.007), 0.8, sheen=0.15)
+    MAT["indigo"] = simple("indigo_cloth", (0.012, 0.016, 0.05), 0.85, sheen=0.15)
     MAT["wood"] = simple("wood", (0.1, 0.05, 0.025), 0.6)
     MAT["bronze"] = simple("bronze", (0.55, 0.35, 0.2), 0.3, 1.0)
     MAT["flame"] = fire_mat()
@@ -773,3 +821,8 @@ def build_world_all(jungle=True):
         build_jungle(kit.coll("jungle"))
         overgrowth(kit.coll("overgrowth"))
     return c
+
+
+def guard_mats(cloth="indigo"):
+    return dict(lamellar=MAT["lamellar"], sclera=MAT["sclera"], iris=MAT["iris"], skin=MAT["skin_real"], armour=MAT["lacquer"], cloth=MAT[cloth], gold=MAT["gold"], wood=MAT["wood"],
+                metal=MAT["bronze"], flame=MAT["flame"], leather=MAT["leather"])
